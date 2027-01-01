@@ -4,6 +4,16 @@ Connect Cloud Chat participants to generic aux4 agents through aux4/bot.
 The adapter implements verification, normalization, typing, formatting and delivery.
 It handles text and an optional sender display name; attachments are not yet supported.
 
+## Connect on aux4 Cloud
+
+Install this adapter on the Bots VM running `aux4/cloud-bot` 0.1.37 or later.
+When the scope owner installs it, Cloud looks for an active Cloud Chat VM in
+the same scope and an active agent that Bots already has permission to ask.
+If there is one of each, the bot appears under **New message** in Chat.
+For multiple matches, choose the Chat VM and agent under **Bots → Cloud Chat**.
+Cloud manages the signed webhook on Bots. Chat needs no incoming webhook.
+Existing manual connections are preserved.
+
 ## Installation
 
 ```sh
@@ -34,6 +44,13 @@ It returns a structured canonical turn; it has no knowledge of Chat transport.
 Agent history remains on the agent VM. Chat stores received messages in its
 existing membership-protected room store. Different rooms have different agent
 conversation IDs; the same room continues its history.
+
+Completed turns forward only the `artifacts` array on the assistant history
+message whose `replyTo` exactly matches the current message ID. The adapter
+forwards at most eight artifacts and 128 KiB of JSON; it preserves the canonical
+public envelope for Chat's transcript sanitizer. Artifacts from prior or other
+turns are ignored. Failed turns deliver a bounded generic retry message with the
+same exact-turn capability.
 
 Completion requires the exact pending turn's callback capability. Only a digest
 is stored by Chat. Retrying a delivery cannot create a second message, and a

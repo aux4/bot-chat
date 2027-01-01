@@ -1,0 +1,6 @@
+type: object
+properties: {}
+cloud:
+  integration:
+    channel: chat
+    target: aux4/cloud-chat
