@@ -5,7 +5,7 @@
   "description": "Cloud Chat channel adapter for aux4 bot",
   "license": "Apache-2.0",
   "dependencies": [
-    "aux4/bot@>=0.2.15"
+    "aux4/bot@>=0.2.19"
   ],
   "system": [
     [
@@ -84,7 +84,7 @@
             "stdin:node ${packageDir}/lib/chat.mjs download"
           ],
           "help": {
-            "text": "Return no attachment for text-only chat"
+            "text": "Save a signed Chat text attachment in the worker directory"
           }
         },
         {

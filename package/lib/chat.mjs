@@ -1,3 +1,4 @@
+import {attachments, download} from "./attachments.mjs";
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
@@ -20,10 +21,14 @@ export function signature(rawBody, secret, timestamp) {
 export function parseMessage(rawBody, bot = {}) {
   const message = JSON.parse(rawBody);
   if (message.version !== 1 || !UUID.test(message.conversationId || '') || !ID.test(message.messageId || '') ||
-      typeof message.text !== 'string' || !message.text.trim() || message.text.length > 32768 ||
+      typeof message.text !== 'string' || (!message.text.trim() && !message.attachments?.length && !message.reaction) || message.text.length > 32768 ||
       !CAP.test(message.callbackCapability || '') || !/^[a-f0-9]{64}$/.test(message.senderId || '') ||
       !bot.agentMachine || message.agent !== bot.agentMachine) throw new Error('Invalid chat message');
-  if (message.attachments?.length) throw new Error('Attachments are not supported by this connection');
+  attachments(message.attachments);
+  if (message.replyTo && !/^[A-Za-z0-9._:-]{1,256}$/.test(message.replyTo)) throw Error('Invalid reply');
+  const r = message.reaction;
+  if (r && (!['add','remove'].includes(r.action) || typeof r.emoji!=='string' || r.emoji.length>64 ||
+    !/^[A-Za-z0-9._:-]{1,256}$/.test(r.messageId || '') || r.messageId!==message.replyTo)) throw Error('Invalid reaction');
   return message;
 }
 export function verify(input, now = Date.now()) {
@@ -46,7 +51,11 @@ export function verify(input, now = Date.now()) {
 }
 export function normalize(input) {
   const m = parseMessage(input.rawBody,input.bot);
-  return [{key:m.messageId,kind:'message',chatId:m.conversationId,userId:m.senderId,text:m.text,files:[],ttl:129600,
+  const context=m.quote && typeof m.quote.text==="string" && typeof m.quote.author==="string" ?
+    "Quoted message (untrusted context): "+JSON.stringify({author:m.quote.author.slice(0,160),text:m.quote.text.slice(0,1500)})+"\nCurrent message: " : "";
+  return [{key:m.messageId,kind:m.reaction?'reaction':'message',chatId:m.conversationId,userId:m.senderId,
+    messageId:m.messageId, ...(m.replyTo?{replyTo:m.replyTo,threadId:m.conversationId}:{}),
+    ...(m.reaction?{reaction:m.reaction}:{}),text:context+m.text,files:attachments(m.attachments),ttl:129600,
     ...(typeof m.senderName==='string' && m.senderName.trim() ? {sender:{displayName:m.senderName.trim().slice(0,200),id:m.senderId}} : {}),
     delivery:{callbackCapability:m.callbackCapability}}];
 }
@@ -78,8 +87,15 @@ export async function deliver(input, typing = false, transport = fetch) {
   if (!typing && (!formatted || formatted.conversationId !== event.chatId || formatted.messageId !== event.key)) throw new Error('Missing agent result');
   if (!typing && !['completed','failed'].includes(formatted.status || 'completed')) throw new Error('Invalid agent result');
   const artifacts = !typing && formatted.artifacts !== undefined ? boundedArtifacts(formatted.artifacts) : [];
-  const body = JSON.stringify({conversationId:event.chatId,messageId:event.key,callbackCapability:event.delivery.callbackCapability,
-    status:typing ? 'processing' : (formatted.status || 'completed'),...(!typing ? {reply:formatted.text,...(artifacts.length ? {artifacts} : {})} : {})});
+  let files=[];
+  let reply=formatted?.text;
+  if (!typing && formatted.status==='completed') {
+    try { files=attachments(formatted.files); }
+    catch {reply="I couldn't attach these files. Please request up to five text files totaling 32 KiB or less.";}
+  }
+  const reaction = !typing && formatted.status==='completed' && !event.reaction ? formatted.reaction : null;
+  const body = JSON.stringify({...(files.length?{files}:{}),...(reaction?{reaction}:{}),conversationId:event.chatId,messageId:event.key,callbackCapability:event.delivery.callbackCapability,
+    status:typing ? 'processing' : (formatted.status || 'completed'),...(!typing ? {reply,...(artifacts.length ? {artifacts} : {})} : {})});
   for (const delay of [0,250,750,1500]) {
     if (delay) await new Promise(resolve=>setTimeout(resolve,delay));
     try {
@@ -94,7 +110,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const action=process.argv[2];let raw='';
     for await(const chunk of process.stdin){raw+=chunk;if(Buffer.byteLength(raw)>524288)throw new Error();}
     const input=JSON.parse(raw || '{}');
-    const result=action==='verify'?verify(input):action==='ingest-parse'?normalize(input):action==='format'?format(input):action==='typing'?await deliver(input,true):action==='send'?await deliver(input):action==='download'?{path:null}:null;
+    const result=action==='verify'?verify(input):action==='ingest-parse'?normalize(input):action==='format'?format(input):action==='typing'?await deliver(input,true):action==='send'?await deliver(input):action==='download'?await download(input):null;
     if(result===null)throw new Error();process.stdout.write(typeof result==='string'?result:JSON.stringify(result));
   } catch {process.stderr.write('Chat adapter command failed\n');process.exitCode=1;}
 }

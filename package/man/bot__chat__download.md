@@ -1,6 +1,6 @@
 #### Description
 
-Return no local file; this connection supports text only.
+Save a signed inline text attachment in a private worker directory using a generated filename.
 
 #### Usage
 

@@ -1,6 +1,6 @@
 #### Description
 
-Normalize one signed text message into a bot event, preserving its opaque conversation and message identity.
+Normalize one signed message, file or reaction into a bot event, preserving its opaque conversation and message identity.
 
 #### Usage
 

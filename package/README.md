@@ -2,7 +2,7 @@
 
 Connect Cloud Chat participants to generic aux4 agents through aux4/bot.
 The adapter implements verification, normalization, typing, formatting and delivery.
-It handles text and an optional sender display name; attachments are not yet supported.
+It handles signed messages, sender identity, reply context, reactions, interactive artifacts and up to five UTF-8 attachments (32 KiB combined). The worker uses a private per-delivery directory. Generated documents and reactions return through the same capability-bound callback.
 
 ## Connect on aux4 Cloud
 
@@ -20,7 +20,7 @@ Existing manual connections are preserved.
 aux4 aux4 pkger install aux4/bot-chat
 ```
 
-The cloud host package installs this dependency automatically.
+Install this adapter separately on the bot VM.
 
 ## Connection
 

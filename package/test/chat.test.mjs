@@ -62,3 +62,20 @@ test('delivers formatted artifacts and preserves exact callback correlation',asy
  assert.deepEqual(sent.artifacts,[{id:'app-1',kind:'aux4.app',version:1,presentation:'inline',state:{done:false}}]);
  assert.equal(sent.messageId,event.key);assert.equal(sent.status,'completed');
 });
+
+test("signed text attachments and reply actions are bounded and correlated",async()=>{
+ const source=input({...message,text:"",attachments:[{name:"query.sql",content:"SELECT 1;"}],replyTo:"parent"});
+ assert.equal(verify(source).valid,true);
+ const [event]=normalize(source);
+ assert.equal(event.replyTo,"parent");
+ assert.equal(event.files[0].content,"SELECT 1;");
+ assert.equal(verify(input({...message,attachments:[{name:"../escape",content:"abc"}]})).valid,false);
+ assert.equal(verify(input({...message,attachments:[{name:"big",content:"x".repeat(32769)}]})).valid,false);
+ let sent;
+ const formatted={status:"completed",text:"",files:event.files,reaction:{action:"add",emoji:"like"},conversationId:event.chatId,messageId:event.key};
+ await deliver({event,formatted,bot},false,async(url,opt)=>{sent=JSON.parse(opt.body);return {ok:true,json:async()=>({accepted:true})}});
+ assert.equal(sent.files[0].name,"query.sql");
+ assert.equal(sent.reaction.emoji,"like");
+ const [reaction]=normalize(input({...message,replyTo:"parent",reaction:{messageId:"parent",action:"remove",emoji:"👍"}}));
+ assert.equal(reaction.kind,"reaction");
+});
